@@ -6,16 +6,13 @@ import {
 import { notFound } from 'next/navigation';
 import { siteConfig } from '@/config/site';
 import PageNav from '@/components/PageNav';
-import nextDynamic from 'next/dynamic';
 import QuoteForm from './QuoteForm';
 import PremiumLeadForm from './PremiumLeadForm';
 import { isPremium } from '@/lib/premium';
 import { generateShopEditorial } from '@/lib/shopEditorial';
+import { PhoneLink, OutboundLink } from '@/components/TrackingLinks';
 
 export const dynamic = 'force-dynamic';
-
-const PhoneLink = nextDynamic(() => import('@/components/TrackingLinks').then(m => ({ default: m.PhoneLink })), { ssr: false });
-const OutboundLink = nextDynamic(() => import('@/components/TrackingLinks').then(m => ({ default: m.OutboundLink })), { ssr: false });
 
 const { listing, domain, displayName } = siteConfig;
 
@@ -92,15 +89,6 @@ export default async function ShopPage({ params }) {
           "opens": shop.hours[d].split('–')[0]?.trim() || '',
           "closes": shop.hours[d].split('–')[1]?.trim() || '',
         })),
-    } : {}),
-    ...(shop.reviews && shop.reviews.length > 0 ? {
-      "review": shop.reviews.map(rv => ({
-        "@type": "Review",
-        "author": { "@type": "Person", "name": rv.author },
-        "reviewRating": { "@type": "Rating", "ratingValue": rv.rating, "bestRating": 5 },
-        "reviewBody": rv.text,
-        "datePublished": rv.date,
-      })),
     } : {}),
   };
 
@@ -325,7 +313,7 @@ export default async function ShopPage({ params }) {
                       <div style={{ fontSize: 14, fontWeight: 700, color: '#0C4A6E', marginBottom: 2 }}>🏆 Is this your shop?</div>
                       <div style={{ fontSize: 13, color: '#0369A1' }}>Claim your listing to get a Featured badge, top placement, and a dedicated lead form.</div>
                     </div>
-                    <Link href={`/claim/${getShopSlug(shop)}`}
+                    <Link href={`/upgrade?shopId=${shop.i}&shopName=${encodeURIComponent(shop.n)}`}
                       style={{ background: '#0369A1', color: '#fff', padding: '10px 18px', borderRadius: 8, textDecoration: 'none', fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap', flexShrink: 0 }}>
                       Claim Your Listing →
                     </Link>

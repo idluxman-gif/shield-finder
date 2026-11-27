@@ -6,7 +6,9 @@ import { siteConfig } from '@/config/site';
 import PageNav from '@/components/PageNav';
 import ShopListClient from '@/components/ShopListClient';
 import { Suspense } from 'react';
-import { isPremium } from '@/lib/premium';
+import { getPremiumIds } from '@/lib/premium';
+
+export const dynamic = 'force-dynamic';
 
 const { listing, domain, displayName } = siteConfig;
 
@@ -34,8 +36,8 @@ export default async function StatePage({ params }) {
   const cityEntries = getShopsByCity(stateCode);
   const stateShops = shops.filter(s => s.s === stateCode).sort((a, b) => b.v - a.v);
 
-  const premiumChecks = await Promise.all(stateShops.map(s => isPremium(s.i)));
-  const premiumShopIds = stateShops.filter((s, idx) => premiumChecks[idx]).map(s => s.i);
+  const premiumIdSet = new Set(await getPremiumIds());
+  const premiumShopIds = stateShops.filter(s => premiumIdSet.has(s.i)).map(s => s.i);
 
   const itemListLd = {
     "@context": "https://schema.org",

@@ -5,8 +5,10 @@ import { siteConfig } from '@/config/site';
 import PageNav from '@/components/PageNav';
 import ShopListClient from '@/components/ShopListClient';
 import { Suspense } from 'react';
-import { isPremium } from '@/lib/premium';
+import { getPremiumIds } from '@/lib/premium';
 import { cityEditorial } from '@/data/cityEditorial';
+
+export const dynamic = 'force-dynamic';
 
 const TIER_CONFIG = {
   '$':   { bg: 'linear-gradient(135deg, #1E293B 0%, #334155 100%)', accent: '#94A3B8', label: '$ Budget' },
@@ -59,8 +61,8 @@ export default async function CityPage({ params }) {
   if (cityShops.length === 0) notFound();
   const cityName = cityShops[0].c;
 
-  const premiumChecks = await Promise.all(cityShops.map(s => isPremium(s.i)));
-  const premiumShopIds = cityShops.filter((s, idx) => premiumChecks[idx]).map(s => s.i);
+  const premiumIdSet = new Set(await getPremiumIds());
+  const premiumShopIds = cityShops.filter(s => premiumIdSet.has(s.i)).map(s => s.i);
 
   const editorial = cityEditorial[`${stateCode}-${cityName}`];
 

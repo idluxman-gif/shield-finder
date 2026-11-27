@@ -28,6 +28,21 @@ export async function isPremium(shopId) {
   }
 }
 
+export async function getPremiumIds() {
+  try {
+    const store = await getKv();
+    const keys = await store.keys(`${KV_PREFIX}:*`);
+    if (!keys.length) return [];
+    const records = await store.mget(...keys);
+    const now = new Date();
+    return keys
+      .filter((k, i) => records[i]?.active && !(records[i].expiresAt && new Date(records[i].expiresAt) < now))
+      .map(k => k.slice(KV_PREFIX.length + 1));
+  } catch {
+    return [];
+  }
+}
+
 export async function setPremium(shopId, { paymentId, email, ownerEmail }) {
   const store = await getKv();
   const since = new Date().toISOString();

@@ -53,7 +53,7 @@ export default function AboutPage() {
 
           <h2 style={h2Style}>How to Claim or Upgrade a Listing</h2>
           <p>A free baseline listing is available to any auto glass shop that passes our verification. Shop owners who want more visibility can upgrade to a <strong>Premium listing for $29/month</strong>, which adds a photo gallery, a direct lead form, a featured badge on city and state pages, a custom business description, and priority placement above standard listings (always labeled as &ldquo;Featured&rdquo;).</p>
-          <p>To claim your shop, visit the individual listing and use the Claim button, or go directly to <code>/claim/[shop-slug]</code> and submit the claim form. We verify claims within 1&ndash;2 business days. Questions about listings, claims, upgrades, or corrections? Reach us at <strong>info@shieldfinder.com</strong>.</p>
+          <p>To claim your shop, open your shop&rsquo;s page and press Claim Your Listing. We verify claims within 1&ndash;2 business days. Questions about listings, claims, upgrades, or corrections? Reach us at <strong>info@shieldfinder.com</strong>.</p>
 
           <h2 style={h2Style}>How We Make Money</h2>
           <p>Full transparency: ShieldFinder is funded by (1) Google AdSense display ads on the site and (2) optional Premium listings for shop owners, which are always clearly marked. We do <strong>not</strong> accept payment in exchange for organic ranking, and we do not sell consumer leads or contact information to third parties.</p>
