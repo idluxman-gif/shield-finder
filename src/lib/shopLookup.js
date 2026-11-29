@@ -33,3 +33,23 @@ export function storesInCity(stateCode, city) {
 export function storeUrl(store) {
   return `${SITE_DOMAIN}${getStorePath(store)}/`;
 }
+
+/**
+ * True when the listing looks like a real auto glass shop (growth plan G9 guard).
+ * Some listings are car dealers, garages or a drug store: never send them a glass lead.
+ */
+const GLASS_RE = /glass|windshield|windscreen|safelite|shield|glaz|rock\s*chip|chip\s*repair|crack/i;
+export function isGlassShop(store) {
+  const name = String(store?.n || '');
+  if (GLASS_RE.test(name)) return true;
+  return /window/i.test(name) && !/tint|film/i.test(name);
+}
+
+/** Up to n real glass shops near a place: same city first, then same state, most reviews first. */
+export function glassShopsNear({ i = null, s: stateCode, c: city }, n = 3) {
+  const others = stores.filter(x => x.i !== i && x.s === stateCode && isGlassShop(x));
+  const lc = String(city || '').toLowerCase();
+  const sameCity = others.filter(x => x.c.toLowerCase() === lc).sort((a, b) => b.v - a.v);
+  const rest = others.filter(x => x.c.toLowerCase() !== lc).sort((a, b) => b.v - a.v);
+  return [...sameCity, ...rest].slice(0, n);
+}

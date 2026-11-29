@@ -22,7 +22,7 @@ export function flagOn(name) {
   return String(process.env[name] || '').toLowerCase() === 'on';
 }
 
-export async function sendEmail({ from, to, subject, html, text, replyTo }) {
+export async function sendEmail({ from, to, subject, html, text, replyTo, headers }) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return { ok: false, error: 'no RESEND_API_KEY' };
   try {
@@ -36,6 +36,7 @@ export async function sendEmail({ from, to, subject, html, text, replyTo }) {
         html,
         ...(text ? { text } : {}),
         ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(headers ? { headers } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -83,7 +84,16 @@ export function shopFooter(email, { test = false } = {}) {
   return `
     <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0 12px">
     <p style="font-size:12px;color:#6b7280;line-height:1.5;margin:0">
-      ShieldFinder &middot; ${esc(address)}<br>
+      ShieldFinder<br>
+      ${esc(address)}<br>
       Reply STOP to get no more email, or <a href="${unsubscribeUrl(email)}" style="color:#6b7280">unsubscribe here</a>.
     </p>`;
+}
+
+/** One-click unsubscribe headers (Gmail / Yahoo bulk sender rules). */
+export function unsubscribeHeaders(email) {
+  return {
+    'List-Unsubscribe': `<${unsubscribeUrl(email)}>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  };
 }

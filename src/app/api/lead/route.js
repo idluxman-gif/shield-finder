@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getPremiumRecord } from '@/lib/premium';
 import { addStat } from '@/lib/stats';
-import { esc, flagOn, sendEmail, isStopped, shopFooter, LEADS_FROM, SITE_DOMAIN } from '@/lib/mail';
-import { findStoreById, findStoreByName, nearbyStores, storesInCity, stateCodeOf, storeUrl } from '@/lib/shopLookup';
+import { esc, flagOn, sendEmail, isStopped, unsubscribeHeaders, LEADS_FROM } from '@/lib/mail';
+import { leadTable, customerAnswerHtml, shopForwardHtml } from '@/lib/leadMail';
+import { findStoreById, findStoreByName, storesInCity, stateCodeOf, isGlassShop, glassShopsNear } from '@/lib/shopLookup';
 import { stateNames } from '@/data/shops';
 
 /**
@@ -32,74 +33,6 @@ async function getContactEmail(storeId) {
   } catch {
     return null;
   }
-}
-
-/** Stores to suggest for a general request: the city first, else the state. */
-function requestStores(stateCode, city) {
-  if (!stateCode) return [];
-  const inCity = storesInCity(stateCode, city).sort((a, b) => b.v - a.v).slice(0, 3);
-  if (inCity.length) return inCity;
-  return nearbyStores({ i: -1, s: stateCode, c: city }, 3);
-}
-
-function claimLink(store) {
-  return `${SITE_DOMAIN}/api/claim/?shopId=${encodeURIComponent(store.i)}`;
-}
-
-function row(label, value) {
-  return `<tr><td style="padding:4px 12px 4px 0;vertical-align:top"><strong>${esc(label)}</strong></td><td style="padding:4px 0">${esc(value || '—')}</td></tr>`;
-}
-
-function leadTable(lead) {
-  return `<table cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.5">
-    ${row('Name', lead.name)}
-    ${row('Email', lead.email)}
-    ${row('Phone', lead.phone)}
-    ${row('Service', lead.applianceType)}
-    ${lead.zip ? row('Zip', lead.zip) : ''}
-    ${row('Message', lead.message)}
-    ${row('Sent', lead.submittedAt)}
-  </table>`;
-}
-
-function storeLine(s) {
-  const phone = s.p ? ` &middot; <a href="tel:${esc(s.p.replace(/[^+\d]/g, ''))}">${esc(s.p)}</a>` : '';
-  return `<li style="margin:0 0 8px"><a href="${storeUrl(s)}" style="color:#047857;font-weight:600">${esc(s.n)}</a>, ${esc(s.c)}${phone}</li>`;
-}
-
-function customerAnswerHtml(lead, store, alternatives) {
-  const first = store
-    ? `<p>We got your quote request for <strong>${esc(store.n)}</strong> in ${esc(store.c)}.</p>
-       ${store.p ? `<p style="font-size:18px"><strong>Call them now: <a href="tel:${esc(store.p.replace(/[^+\d]/g, ''))}" style="color:#047857">${esc(store.p)}</a></strong></p>` : ''}
-       <p>A phone call is the quickest way to get a price and a time slot. Have your car year, make, model and VIN ready.</p>`
-    : `<p>We got your request${lead.city ? ` for ${esc(lead.city)}` : ''}. These shops are close to you:</p>`;
-  const list = alternatives.length
-    ? `<p style="margin:20px 0 8px"><strong>${store ? 'Two more shops near you:' : 'Shops near you:'}</strong></p><ul style="padding-left:18px;margin:0">${alternatives.map(storeLine).join('')}</ul>`
-    : '';
-  return `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;color:#0F172A;font-size:15px;line-height:1.6">
-    <p>Hi ${esc(lead.name)},</p>
-    ${first}
-    ${list}
-    <p style="margin-top:20px">Tip: ask if the shop bills your insurance directly and if it offers mobile service.</p>
-    <p>ShieldFinder<br><a href="${SITE_DOMAIN}" style="color:#047857">${SITE_DOMAIN.replace('https://', '')}</a></p>
-    <p style="font-size:12px;color:#6b7280;margin-top:24px">You get this one email because you sent a request on our site. We do not add you to a list.</p>
-  </div>`;
-}
-
-function shopForwardHtml(lead, store, toEmail) {
-  const footer = shopFooter(toEmail);
-  if (!footer) return null;
-  return `<div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;color:#0F172A;font-size:15px;line-height:1.6">
-    <p>A customer asked <strong>${esc(store.n)}</strong> for a quote on ShieldFinder. Here is the request:</p>
-    ${leadTable(lead)}
-    <p>Reply to this email to answer the customer directly.</p>
-    <p style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:12px 14px">
-      This request is free.<br>
-      Claim your listing (free) to get all requests direct: <a href="${claimLink(store)}" style="color:#047857;font-weight:600">${claimLink(store).replace('https://', '')}</a>
-    </p>
-    <p style="font-size:13px;color:#475569">Your listing: <a href="${storeUrl(store)}" style="color:#047857">${storeUrl(store).replace('https://', '')}</a></p>
-    ${footer}
-  </div>`;
 }
 
 export async function POST(request) {
@@ -132,6 +65,8 @@ export async function POST(request) {
       store = findStoreById(data.shopId ?? data.shop_slug ?? data.shop_index)
         || findStoreByName(data.shopName || data.shop_name, data.shopCity || data.shop_city, data.shopState || data.shop_state);
     }
+    // Guard: some listings are not glass shops (car dealers, garages). Never forward to them.
+    const wrongListing = !!store && !isGlassShop(store);
     const stateCode = store?.s || stateCodeOf(data.state || data.shopState || data.shop_state);
     const stateName = stateCode ? stateNames[stateCode] : (data.state || '');
     const city = store?.c || String(data.city || data.shopCity || data.shop_city || '').slice(0, 80);
@@ -204,9 +139,12 @@ export async function POST(request) {
     // 4. G9: free copy to the shop(s).
     if (forwardOn) {
       const targets = [];
-      if (store && !(premiumRecord?.active && premiumRecord?.ownerEmail)) targets.push(store);
+      if (store && !(premiumRecord?.active && premiumRecord?.ownerEmail)) {
+        if (wrongListing) actions.push(`forward ${store.i}: skipped (not a glass shop)`);
+        else targets.push(store);
+      }
       if (kind === 'request' && stateCode && city) {
-        targets.push(...storesInCity(stateCode, city).sort((a, b) => b.v - a.v));
+        targets.push(...storesInCity(stateCode, city).filter(isGlassShop).sort((a, b) => b.v - a.v));
       }
       let sent = 0;
       for (const target of targets) {
@@ -214,7 +152,7 @@ export async function POST(request) {
         const to = await getContactEmail(target.i);
         if (!to) { actions.push(`forward ${target.i}: no email`); continue; }
         if (await isStopped(to)) { actions.push(`forward ${target.i}: on stop list`); continue; }
-        const html = shopForwardHtml(lead, target, to, testMode);
+        const html = shopForwardHtml(lead, target, to, { test: testMode });
         if (!html) { actions.push('forward: OFF (no MAIL_POSTAL_ADDRESS)'); break; }
         const r = await sendEmail({
           from: LEADS_FROM,
@@ -222,6 +160,7 @@ export async function POST(request) {
           replyTo: email,
           subject: `${tag}A customer asked you for a quote on ShieldFinder`,
           html,
+          headers: unsubscribeHeaders(to),
         });
         actions.push(`forward ${target.i}: ${r.ok ? 'sent' : 'FAILED ' + r.error}`);
         if (r.ok) {
@@ -236,15 +175,19 @@ export async function POST(request) {
       if (await isStopped(email)) {
         actions.push('autoreply: customer on stop list');
       } else {
-        const alternatives = store ? nearbyStores(store, 2) : requestStores(stateCode, city);
+        const alternatives = store
+          ? glassShopsNear(store, wrongListing ? 3 : 2)
+          : (stateCode ? glassShopsNear({ s: stateCode, c: city }, 3) : []);
         const r = await sendEmail({
           from: LEADS_FROM,
           to: route(email),
           replyTo: notifyEmail || undefined,
-          subject: store
+          subject: store && wrongListing
+            ? `${tag}Your quote request: auto glass shops near you`
+            : store
             ? `${tag}Your quote request for ${store.n}: call them now`
             : `${tag}Your request: auto glass shops near you`,
-          html: customerAnswerHtml(lead, store, alternatives),
+          html: customerAnswerHtml(lead, store, alternatives, { wrongListing }),
         });
         actions.push(`autoreply: ${r.ok ? 'sent' : 'FAILED ' + r.error}`);
       }
