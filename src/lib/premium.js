@@ -12,8 +12,8 @@ const KV_PREFIX = 'premium:sf';
 const PREMIUM_DAYS = 32;
 
 async function getKv() {
-  const { kv } = await import('@vercel/kv');
-  return kv;
+  const { getKvClient } = await import('@/lib/kv');
+  return getKvClient();
 }
 
 export async function isPremium(shopId) {
