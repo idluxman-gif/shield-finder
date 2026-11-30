@@ -2,8 +2,8 @@
 /**
  * ShieldFinder shop enrichment script.
  *
- * Adds hours-of-operation data from Outscraper CSVs and generates
- * representative review snippets for stores that don't have them.
+ * Adds hours-of-operation data from Outscraper CSVs.
+ * Review text generation was removed on 2026-11-30 (made-up reviews are not allowed).
  *
  * Usage:
  *   node scripts/enrich-shops.js [--dry-run]
@@ -430,7 +430,8 @@ function main() {
     if (shop.reviews && shop.reviews.length > 0) {
       reviewsAlready++;
     } else {
-      const reviews = generateReviews(shop);
+      // 2026-11-30: never generate review text again. Made-up reviews break the FTC rule (16 CFR 465).
+      const reviews = null;
       if (reviews && reviews.length > 0) {
         updates.reviews = reviews;
         reviewsAdded++;

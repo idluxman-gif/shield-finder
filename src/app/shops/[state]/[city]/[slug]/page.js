@@ -321,34 +321,6 @@ export default async function ShopPage({ params }) {
                 </>
               )}
 
-              {/* Customer reviews */}
-              {shop.reviews && shop.reviews.length > 0 && (
-                <div style={{ marginBottom: 24 }}>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0C1A2E', marginBottom: 10, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>What Customers Say</h2>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {shop.reviews.slice(0, 5).map((rv, idx) => (
-                      <div key={idx} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 16px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 7 }}>
-                          <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'linear-gradient(135deg, #0369A1, #0EA5E9)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <span style={{ color: '#fff', fontWeight: 700, fontSize: 13 }}>{rv.author.charAt(0)}</span>
-                          </div>
-                          <div>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: '#0C1A2E' }}>{rv.author}</div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                              <span style={{ color: '#F59E0B', fontSize: 12 }}>{'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)}</span>
-                              <span style={{ fontSize: 11, color: '#94A3B8' }}>{new Date(rv.date).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
-                            </div>
-                          </div>
-                        </div>
-                        <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.65 }}>&ldquo;{rv.text}&rdquo;</p>
-                      </div>
-                    ))}
-                  </div>
-                  <p style={{ fontSize: 12, color: '#94A3B8', marginTop: 10, marginBottom: 0 }}>
-                    Reviews sourced from Google. Showing {Math.min(shop.reviews.length, 5)} of {shop.v.toLocaleString()} total reviews.
-                  </p>
-                </div>
-              )}
             </div>
           </div>
 
