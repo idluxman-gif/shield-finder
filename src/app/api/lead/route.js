@@ -3,6 +3,7 @@ import { getPremiumRecord } from '@/lib/premium';
 import { addStat } from '@/lib/stats';
 import { esc, flagOn, sendEmail, isStopped, unsubscribeHeaders, LEADS_FROM } from '@/lib/mail';
 import { leadTable, customerAnswerHtml, shopForwardHtml } from '@/lib/leadMail';
+import { botReasons, takeAutoreplySlot, AUTOREPLY_MAX_PER_DAY } from '@/lib/leadGuard';
 import { findStoreById, findStoreByName, storesInCity, stateCodeOf, isGlassShop, glassShopsNear } from '@/lib/shopLookup';
 import { stateNames } from '@/data/shops';
 
@@ -23,6 +24,7 @@ import { stateNames } from '@/data/shops';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_REQUEST_FORWARDS = 3;
+const SITE = 'sf';
 
 async function getContactEmail(storeId) {
   try {
@@ -85,6 +87,10 @@ export async function POST(request) {
       ? 'General request'
       : (store?.n || data.shopName || data.shop_name || '');
 
+    // Bot check (server side). Flagged: no autoreply, no forward, no counters; Ido still gets it with [SPAM?].
+    const reasons = await botReasons(lead, request, SITE, { test: testMode });
+    const flagged = reasons.length > 0;
+
     // 1. Google Sheet (same columns as before).
     const webhookUrl = process.env.GOOGLE_SHEET_WEBHOOK_SF;
     if (webhookUrl && !testMode) {
@@ -97,7 +103,7 @@ export async function POST(request) {
             email,
             phone: lead.phone,
             serviceType: lead.applianceType,
-            message: lead.message,
+            message: (flagged ? '[SPAM?] ' : '') + lead.message,
             shopName: storeLabel,
             shopCity: city,
             shopState: stateName,
@@ -110,7 +116,7 @@ export async function POST(request) {
     }
 
     // 2. Own counters.
-    if (!testMode) {
+    if (!testMode && !flagged) {
       if (store) await addStat(store.i, 'lead', store.s);
       else if (kind === 'request') await addStat(null, 'request', stateCode);
     }
@@ -119,7 +125,7 @@ export async function POST(request) {
 
     // 3. Premium owner forward (paid listing, unchanged behaviour).
     let premiumRecord = null;
-    if (store) {
+    if (store && !flagged) {
       premiumRecord = await getPremiumRecord(store.i);
       if (premiumRecord?.active && premiumRecord?.ownerEmail) {
         const r = await sendEmail({
@@ -137,7 +143,7 @@ export async function POST(request) {
     }
 
     // 4. G9: free copy to the shop(s).
-    if (forwardOn) {
+    if (forwardOn && !flagged) {
       const targets = [];
       if (store && !(premiumRecord?.active && premiumRecord?.ownerEmail)) {
         if (wrongListing) actions.push(`forward ${store.i}: skipped (not a glass shop)`);
@@ -171,9 +177,13 @@ export async function POST(request) {
     }
 
     // 5. G7: instant answer to the customer.
-    if (autoreplyOn) {
+    if (flagged) {
+      actions.push(`FLAGGED AS BOT (${reasons.join('; ')}): no autoreply, no forward, no counters`);
+    } else if (autoreplyOn) {
       if (await isStopped(email)) {
         actions.push('autoreply: customer on stop list');
+      } else if (!testMode && !(await takeAutoreplySlot(SITE))) {
+        actions.push(`autoreply: skipped (daily cap of ${AUTOREPLY_MAX_PER_DAY} reached)`);
       } else {
         const alternatives = store
           ? glassShopsNear(store, wrongListing ? 3 : 2)
@@ -199,7 +209,7 @@ export async function POST(request) {
       await sendEmail({
         from: 'leads@shieldfinder.com',
         to: notifyEmail,
-        subject: `${tag}New Lead: ${name} — ${lead.applianceType || 'auto glass'} at ${storeLabel}`,
+        subject: `${tag}${flagged ? '[SPAM?] ' : ''}New Lead: ${name} — ${lead.applianceType || 'auto glass'} at ${storeLabel}`,
         html: `<h2>New Lead from ShieldFinder</h2>
           <p><strong>${kind === 'request' ? 'Request' : 'Store'}:</strong> ${esc(where)}${store ? ` (id ${store.i})` : ''}</p>
           ${leadTable(lead)}
@@ -207,7 +217,7 @@ export async function POST(request) {
       });
     }
 
-    console.log(`[lead] kind=${kind} store=${store?.i ?? '-'} state=${stateCode ?? '-'} test=${testMode} actions=${actions.length}`);
+    console.log(`[lead] kind=${kind} store=${store?.i ?? '-'} state=${stateCode ?? '-'} test=${testMode} flagged=${flagged} actions=${actions.length}`);
     return NextResponse.json({ success: true, ...(testMode ? { actions } : {}) });
   } catch (error) {
     console.error('[lead] error:', error?.message || error);
